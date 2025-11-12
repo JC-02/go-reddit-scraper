@@ -1,32 +1,79 @@
 package ai
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
+	"time"
 )
 
 // EmbeddingClient handles generating and comparing embeddings
 type EmbeddingClient struct {
-	baseURL string
-	// TODO: Add HTTP client
+	baseURL    string
+	httpClient *http.Client
+	model      string
 }
 
 // NewEmbeddingClient creates a new embedding client
-func NewEmbeddingClient(baseURL string) *EmbeddingClient {
+func NewEmbeddingClient(baseURL, model string) *EmbeddingClient {
 	return &EmbeddingClient{
 		baseURL: baseURL,
+		httpClient: &http.Client{
+			Timeout: 2 * time.Minute,
+		},
+		model: model,
 	}
+}
+
+// embeddingRequest represents the request payload for Ollama's embeddings endpoint
+type embeddingRequest struct {
+	Model  string `json:"model"`
+	Prompt string `json:"prompt"`
+}
+
+// embeddingResponse represents the response from Ollama's embeddings endpoint
+type embeddingResponse struct {
+	Embedding []float64 `json:"embedding"`
 }
 
 // GenerateEmbedding converts text into a vector using nomic-embed-text model
 func (c *EmbeddingClient) GenerateEmbedding(text string) ([]float64, error) {
-	// TODO: Implement API call to Ollama
-	// Endpoint: POST /api/embeddings
-	// Model: nomic-embed-text
-	// TODO: Return the embedding vector
+	reqBody := embeddingRequest{
+		Model:  c.model,
+		Prompt: text,
+	}
 
-	fmt.Println("Generating embedding for text")
-	return nil, fmt.Errorf("not yet implemented")
+	jsonData, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	resp, err := c.httpClient.Post(
+		c.baseURL+"/api/embeddings",
+		"application/json",
+		bytes.NewBuffer(jsonData),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to call Ollama embeddings: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("ollama embeddings returned status %d", resp.StatusCode)
+	}
+
+	var embResp embeddingResponse
+	if err := json.NewDecoder(resp.Body).Decode(&embResp); err != nil {
+		return nil, fmt.Errorf("failed to decode embedding response: %w", err)
+	}
+
+	if len(embResp.Embedding) == 0 {
+		return nil, fmt.Errorf("received empty embedding vector")
+	}
+
+	return embResp.Embedding, nil
 }
 
 // CosineSimilarity calculates the cosine similarity between two vectors
