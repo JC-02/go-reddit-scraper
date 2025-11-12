@@ -53,9 +53,21 @@ func Load() (*Config, error) {
 
 	// Parse subreddits (comma-separated)
 	subredditsStr := getEnv("SUBREDDITS", "WritingPrompts,nosleep,shortstories")
-	cfg.Subreddits = strings.Split(subredditsStr, ",")
-	for i := range cfg.Subreddits {
-		cfg.Subreddits[i] = strings.TrimSpace(cfg.Subreddits[i])
+	if subredditsStr == "" {
+		cfg.Subreddits = []string{}
+	} else {
+		cfg.Subreddits = strings.Split(subredditsStr, ",")
+		for i := range cfg.Subreddits {
+			cfg.Subreddits[i] = strings.TrimSpace(cfg.Subreddits[i])
+		}
+		// Filter out empty strings
+		filteredSubreddits := make([]string, 0, len(cfg.Subreddits))
+		for _, sub := range cfg.Subreddits {
+			if sub != "" {
+				filteredSubreddits = append(filteredSubreddits, sub)
+			}
+		}
+		cfg.Subreddits = filteredSubreddits
 	}
 
 	// Parse integer values
