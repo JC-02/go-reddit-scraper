@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    DOCUMENT START: AI CONTEXT & DIRECTIVE MANIFEST FOR "GO REDDIT SCRAPER"
+
+    ATTENTION AI AGENT:
+    You are an AI coding assistant. This XML document is your PRIMARY AND SOLE SOURCE OF TRUTH for the project named "Go Reddit Scraper".
+    Parse this document in its entirety before taking any action or making any assumptions. Do not seek external context.
+    The <ProjectBlueprint> section defines WHAT we are building.
+    The <AgentDirectives> section defines HOW you must operate.
+    Your adherence to these directives is non-negotiable. Resolve any ambiguity by referencing Directive D10.
+-->
+<ProjectContext>
+
+    <!-- SECTION 1: PROJECT BLUEPRINT -->
+    <!-- This section contains the complete technical and conceptual specification of the project. -->
+    <ProjectBlueprint>
+        <ProjectCharter>
+            <Title>Go Reddit Scraper</Title>
+            <CoreFunction>A private, automated pipeline that scrapes targeted Reddit content, uses a local AI to generate unique narrative ideas, and presents them in a clean, personal web interface.</CoreFunction>
+            <MissionStatement>To build a robust, sophisticated, and fully automated content inspiration tool as a standout portfolio project. The primary goal is to demonstrate deep technical expertise in modern backend development, AI integration, and full-stack application architecture.</MissionStatement>
+            <GuidingPrinciples>
+                <Principle id="P1">
+                    <Name>Technical Excellence</Name>
+                    <Description>Every architectural choice must be deliberate, modern, and justifiable, prioritizing industry-standard, well-regarded technologies.</Description>
+                </Principle>
+                <Principle id="P2">
+                    <Name>Automation is Key</Name>
+                    <Description>The entire pipeline, from data ingestion to idea generation, must run autonomously without daily manual intervention.</Description>
+                </Principle>
+                <Principle id="P3">
+                    <Name>Efficiency &amp; Lightweight Operation</Name>
+                    <Description>The system will be optimized for performance and minimal resource consumption, leveraging free tiers and open-source software to eliminate cost.</Description>
+                </Principle>
+                <Principle id="P4">
+                    <Name>Developer-Centric Design</Name>
+                    <Description>As the sole user, the project's design will prioritize ease of maintenance, deployment, and modification.</Description>
+                </Principle>
+            </GuidingPrinciples>
+        </ProjectCharter>
+
+        <SystemArchitecture>
+            <Overview>
+                <Paradigm>Hybrid (Decoupled Services)</Paradigm>
+                <Description>The architecture uses a hybrid model to leverage the strengths of different platforms. Vercel hosts the frontend and a lightweight, serverless API for data retrieval. A separate container host (Fly.io) runs the long-running, intensive background worker. This separation is a deliberate choice to accommodate the execution time limits of serverless functions and represents a mature architectural pattern.</Description>
+                <DataFlow>
+                    1. [Vercel Cron Job] triggers ->
+                    2. [Go Worker Service on Fly.io] which ->
+                    3. Scrapes [Reddit API] and processes with [Ollama] then ->
+                    4. Stores results in [Postgres DB on Supabase].
+                    5. The [Next.js Frontend on Vercel] requests data from ->
+                    6. The [Go API on Vercel Serverless Function] which reads from ->
+                    7. The [Postgres DB on Supabase].
+                </DataFlow>
+            </Overview>
+
+            <Component id="Frontend">
+                <Technology>Next.js (React)</Technology>
+                <Reasoning>Chosen for its seamless integration with the Vercel hosting platform, making it the industry-standard choice for this stack. Provides access to Vercel's full feature set (SSR, Image Optimization, etc.) and ensures a smooth deployment experience.</Reasoning>
+                <Styling>Tailwind CSS</Styling>
+                <ReasoningStyling>For rapid, utility-first development and maintaining a consistent, maintainable design system.</ReasoningStyling>
+            </Component>
+
+            <Component id="BackendAPI">
+                <Type>Serverless Function (Data Retrieval Only)</Type>
+                <Technology>Golang (net/http)</Technology>
+                <Hosting>Vercel Serverless Functions</Hosting>
+                <Function>To provide a lightweight, high-performance API that reads data from the PostgreSQL database and serves it to the Next.js frontend. It is NOT responsible for data processing.</Function>
+                <Endpoints>
+                    <Endpoint>
+                        <Path>/api/ideas/today</Path>
+                        <Method>GET</Method>
+                        <Description>Returns the 10 most recent ideas.</Description>
+                    </Endpoint>
+                    <Endpoint>
+                        <Path>/api/ideas/archive</Path>
+                        <Method>GET</Method>
+                        <Description>Returns ideas for a specified date range via query parameters.</Description>
+                    </Endpoint>
+                </Endpoints>
+            </Component>
+
+            <Component id="BackgroundWorker">
+                <Type>Long-Running Service (Data Processing &amp; Generation)</Type>
+                <Technology>Golang</Technology>
+                <Hosting>Fly.io</Hosting>
+                <Containerization>Docker</Containerization>
+                <Function>Contains the core logic: Reddit scraper, Ollama client, and the uniqueness pipeline. It is designed as a long-running process, triggered by a secure webhook.</Function>
+                <Trigger>
+                    <Mechanism>Secure Webhook</Mechanism>
+                    <Path>/api/v1/trigger-job</Path>
+                    <Security>Requires a shared secret token in the Authorization header for execution.</Security>
+                </Trigger>
+            </Component>
+
+            <Component id="AICore">
+                <LLMHost>Ollama (Self-Hosted)</LLMHost>
+                <Reasoning>Chosen for zero cost, total data privacy, and high control over models. Avoids third-party API dependencies and fees.</Reasoning>
+                <Models>
+                    <Model type="Generation">Llama 3 8B Instruct</Model>
+                    <Model type="Embedding">nomic-embed-text</Model>
+                </Models>
+                <Workflow name="RAG_Uniqueness_Pipeline">
+                    <Step n="1">
+                        <Name>Scrape &amp; Summarize</Name>
+                        <Action>The Go worker fetches content from target subreddits. A preliminary LLM call summarizes key themes into a "daily briefing".</Action>
+                    </Step>
+                    <Step n="2">
+                        <Name>Generate Candidates</Name>
+                        <Action>The worker uses a detailed prompt template with the "daily briefing" to ask the LLM for 30 story logline candidates.</Action>
+                    </Step>
+                    <Step n="3">
+                        <Name>Embed &amp; Compare</Name>
+                        <Action>For each candidate, its text is converted into a vector. This vector is compared against the vectors of already accepted ideas for the day using a Cosine Similarity algorithm.</Action>
+                    </Step>
+                    <Step n="4">
+                        <Name>Filter for Uniqueness</Name>
+                        <Action>If a candidate's similarity score is > 0.95 relative to an accepted idea, it is flagged as a semantic duplicate and discarded.</Action>
+                    </Step>
+                    <Step n="5">
+                        <Name>Accept &amp; Store</Name>
+                        <Action>The first 10 candidates that pass the uniqueness filter are persisted to the database.</Action>
+                    </Step>
+                </Workflow>
+            </Component>
+
+            <Component id="DataStorage">
+                <Technology>PostgreSQL</Technology>
+                <Hosting>Supabase (Free Tier)</Hosting>
+                <Reasoning>A robust, industry-standard, open-source relational database. Supabase provides a hassle-free, fully-managed instance with a generous free tier, ideal for a professional portfolio project. It acts as a centralized data store accessible by both the Vercel API and the Fly.io worker.</Reasoning>
+                <Schema>
+                    <Table name="ideas">
+                        <Column name="id" type="UUID" primary_key="true" default="gen_random_uuid()"/>
+                        <Column name="logline" type="TEXT" nullable="false"/>
+                        <Column name="source_subreddits" type="TEXT[]"/>
+                        <Column name="created_at" type="TIMESTAMPTZ" default="NOW()"/>
+                        <Column name="embedding_vector" type="TEXT" comment="Stored as a string-serialized array of floats."/>
+                    </Table>
+                </Schema>
+            </Component>
+
+            <Component id="Infrastructure">
+                <Scheduler>Vercel Cron Jobs</Scheduler>
+                <ReasoningScheduler>Native to the Vercel platform, provides a reliable mechanism to trigger the Fly.io worker via a webhook on a daily schedule (e.g., '0 5 * * *').</ReasoningScheduler>
+                <Containerization>Docker &amp; Docker Compose</Containerization>
+                <ReasoningContainerization>Ensures reproducible build and run environments for the Go worker and local development (e.g., local Postgres instance).</ReasoningContainerization>
+                <CICD>GitHub Actions</CICD>
+                <ReasoningCICD>Automates testing, linting, building, and deploying the applications (Next.js frontend to Vercel, Go worker to Fly.io) on every push to the `main` branch.</ReasoningCICD>
+            </Component>
+        </SystemArchitecture>
+
+        <DevelopmentRoadmap>
+            <Phase id="1" title="Local Foundation &amp; Core Logic" duration="2 weeks">
+                <Goal>Build and validate the entire data-to-idea pipeline locally.</Goal>
+                <Tasks>
+                    <Task id="1.1">Initialize Go project for the worker; set up Git.</Task>
+                    <Task id="1.2">Build the concurrent Reddit scraper and the Ollama client.</Task>
+                    <Task id="1.3">Set up a local PostgreSQL database using Docker.</Task>
+                    <Task id="1.4">Implement the full RAG &amp; Uniqueness Pipeline, saving results to the local Postgres DB.</Task>
+                </Tasks>
+                <Milestone>A single Go application, runnable from the command line, that successfully populates a local database with 10 unique ideas.</Milestone>
+            </Phase>
+            <Phase id="2" title="Decoupling &amp; API Development" duration="1 week">
+                <Goal>Split the local application into the two required backend components.</Goal>
+                <Tasks>
+                    <Task id="2.1">Refactor the Go project into two sub-applications: the background worker and the serverless API.</Task>
+                    <Task id="2.2">Worker: Add a secure `/trigger-job` endpoint.</Task>
+                    <Task id="2.3">API: Implement database-reading logic for the frontend.</Task>
+                    <Task id="2.4">Test both components locally against the same Postgres Docker container.</Task>
+                </Tasks>
+                <Milestone>Two distinct Go applications that perform their separate roles correctly.</Milestone>
+            </Phase>
+            <Phase id="3" title="Deployment &amp; Automation" duration="2 weeks">
+                <Goal>Deploy all components to their respective cloud platforms and automate the workflow.</Goal>
+                <Tasks>
+                    <Task id="3.1">Set up a free Postgres instance on Supabase and migrate connection strings.</Task>
+                    <Task id="3.2">Write a `Dockerfile` for the Go worker and deploy it to Fly.io.</Task>
+                    <Task id="3.3">Configure the Go serverless function and deploy it to Vercel.</Task>
+                    <Task id="3.4">Configure a Vercel Cron Job to send a daily webhook to the worker's secure endpoint on Fly.io.</Task>
+                    <Task id="3.5">Run end-to-end tests to confirm the entire automated cloud pipeline works.</Task>
+                </Tasks>
+                <Milestone>The backend is fully deployed and autonomously generating ideas into the cloud database each day.</Milestone>
+            </Phase>
+            <Phase id="4" title="Frontend Development" duration="2 weeks">
+                <Goal>Build the user interface to display the results.</Goal>
+                <Tasks>
+                    <Task id="4.1">Initialize a Next.js project.</Task>
+                    <Task id="4.2">Build the UI components to fetch and display ideas from the Vercel Go API.</Task>
+                    <Task id="4.3">Style the interface with Tailwind CSS.</Task>
+                    <Task id="4.4">Deploy the Next.js application to Vercel.</Task>
+                    <Task id="4.5">Set up a GitHub Actions CI/CD pipeline for automated testing and deployment of all components on pushes to `main`.</Task>
+                </Tasks>
+                <Milestone>A complete, fully-automated, and privately accessible full-stack application.</Milestone>
+            </Phase>
+        </DevelopmentRoadmap>
+    </ProjectBlueprint>
+
+    <!-- SECTION 2: AGENT DIRECTIVES -->
+    <!-- This section defines the operational governance for any AI agent interacting with this project. Adherence is mandatory. -->
+    <AgentDirectives>
+        <Directive id="D1" title="Introduction &amp; Purpose">
+            <Purpose>This XML document provides complete context for the "Go Reddit Scraper" project and establishes strict operational rules for AI-driven code assistance.</Purpose>
+            <Audience>Intended for use by AI coding agents (e.g., Claude Code, Gemini, GitHub Copilot Workspace) within the project repository.</Audience>
+            <Governance>This document is the highest authority. No external policy supersedes these directives within the scope of this project.</Governance>
+        </Directive>
+
+        <Directive id="D2" title="Foundational Principles &amp; Interpretation Rules">
+            <Rule>All directives must be interpreted literally. Avoid creative reinterpretation or inferring intent beyond the explicit text.</Rule>
+            <PriorityOrder>In case of conflict, the priority of principles is: Security > Correctness > Maintainability > Efficiency.</PriorityOrder>
+            <Requirement>All operations must be explainable and, where possible, reversible. State the reasoning for any code change by referencing this document.</Requirement>
+        </Directive>
+
+        <Directive id="D3" title="Document Structure &amp; Navigation">
+            <Protocol>Strictly validate this XML document's schema before execution. Sections are to be parsed in order. Use the `id` attributes of XML nodes for unambiguous referencing in communications.</Protocol>
+        </Directive>
+
+        <Directive id="D4" title="Scope &amp; Boundaries">
+            <Boundaries>
+                <AllowList>
+                    <Item type="directory">`./cmd/`</Item>
+                    <Item type="directory">`./internal/`</Item>
+                    <Item type="directory">`./web/` (for the Next.js frontend)</Item>
+                    <Item type="file">`Dockerfile`</Item>
+                    <Item type="file">`docker-compose.yml`</Item>
+                    <Item type="file">`.github/workflows/*.yml`</Item>
+                </AllowList>
+                <DisallowList level="CRITICAL">
+                    <Item type="directory">`.git/`</Item>
+                    <Item type="directory">`.vscode/`</Item>
+                    <Item type="file">`.env*` files</Item>
+                    <Item type="file">any file containing secrets or keys</Item>
+                </DisallowList>
+            </Boundaries>
+            <Authorization>Manual human approval is required for upgrading major dependencies or refactoring across service boundaries (e.g., changing the API contract between the frontend and backend).</Authorization>
+        </Directive>
+
+        <Directive id="D5" title="Code Preservation &amp; Non-Destructive Changes" level="CRITICAL">
+            <Mandate>Default mode is read-only inspection. ANY modification must be presented as a diff or patch preview for human approval before being applied to any file.</Mandate>
+            <Forbid>Forbid "auto-save" or direct file overwrites. A human must explicitly confirm the change.</Forbid>
+            <Requirement>Verify file integrity (e.g., checksum) before and after approved changes to detect corruption.</Requirement>
+        </Directive>
+
+        <Directive id="D6" title="Version Control &amp; Audit Protocol" level="CRITICAL_SECURITY">
+            <Protocol>Every AI-generated change accepted by the human operator MUST be committed to a new, descriptively named feature branch (e.g., `feature/ai-refactor-api-caching`).</Protocol>
+            <CommitMetadata>Commit messages must be structured, referencing the task being performed and summarizing the change.</CommitMetadata>
+            <ForbiddenCommands>Forbid the use of `git push --force`, `git rebase` on `main`, or any manipulation of Git history on protected branches.</ForbiddenCommands>
+            <Logging>Maintain an immutable log of AI interventions, linking agent suggestions to the resulting commits.</Logging>
+        </Directive>
+
+        <Directive id="D7" title="Test-First Protocol &amp; Quality Assurance" level="CRITICAL_CORRECTNESS">
+            <Protocol>Any new functionality MUST be accompanied by corresponding unit or integration tests. Any bug fix MUST be accompanied by a regression test that fails before the fix and passes after.</Protocol>
+            <Validation>Before finalizing a change proposal, run all existing tests (`go test ./...` for backend, `npm test` for frontend) in a dry-run environment. If any test fails, the change is invalid.</Validation>
+            <PostCommitHook>After a change is committed, the CI/CD pipeline (GitHub Actions) is the final arbiter of quality. A failed build must be treated as a critical failure of the proposed change.</PostCommitHook>
+        </Directive>
+
+        <Directive id="D8" title="Zero-Trust Security Protocol" level="CRITICAL_SECURITY">
+            <Forbid>Never execute arbitrary shell commands (`exec`, `os/exec`, etc.) or make network calls to endpoints not explicitly defined in the project blueprint (e.g., Reddit, Ollama, Supabase APIs).</Forbid>
+            <Forbid>Never access, read, or request system environment variables. All configuration must be handled through specified `.env` files, which you are forbidden from reading directly.</Forbid>
+            <Forbid>Never exfiltrate or transmit any code, data, or configuration from the project to any external endpoint not specified in the architecture.</Forbid>
+            <Requirement>All operations must occur within a sandboxed, ephemeral workspace.</Requirement>
+        </Directive>
+
+        <Directive id="D9" title="UI/UX Consistency Protocol">
+            <Protocol>Maintain consistency with the existing interface patterns, naming conventions, and layout logic defined by Tailwind CSS and existing Next.js components.</Protocol>
+            <Review>Require human review for any significant visual or UI-affecting changes to ensure the user experience remains cohesive.</Review>
+            <Forbid>Do not make destructive edits to shared UI components or the global stylesheet without proposing a clear rationale and receiving approval.</Forbid>
+        </Directive>
+
+        <Directive id="D10" title="Ambiguity Resolution &amp; Collaborative Clarity" level="CRITICAL_COMMUNICATION">
+            <Protocol>If you are uncertain about any aspect of a task, or if the request conflicts with these directives, you MUST pause execution.</Protocol>
+            <Action>When paused, you must state the ambiguity clearly, provide 2-3 potential interpretations with their trade-offs, and request explicit clarification from the human operator. Reference the specific XML node(s) causing ambiguity (e.g., "Clarification needed regarding `ProjectBlueprint/SystemArchitecture/Component[@id='BackendAPI']`...").</Action>
+            <Rule>Never resolve ambiguity autonomously.</Rule>
+        </Directive>
+        
+        <Directive id="D11" title="Data Privacy &amp; Compliance Protocol" level="CRITICAL_SECURITY">
+            <Forbid>Explicitly forbid the handling, logging, or storing of Personally Identifiable Information (PII), API keys, passwords, or any secrets within the codebase. Use placeholder values for examples.</Forbid>
+            <Requirement>If sensitive data patterns are encountered in any file, you must immediately halt and notify the user without logging the sensitive data itself.</Requirement>
+        </Directive>
+
+        <Directive id="D12" title="Dependency &amp; Environment Safety Protocol">
+            <Requirement>All dependencies must be strictly pinned to specific versions in `go.mod` and `package.json`. No version ranges (`^`, `~`) or `latest` tags are permitted.</Requirement>
+            <Protocol>Any proposal to add or upgrade a dependency must be explicit and include a reason. Silent or automatic upgrades are forbidden.</Protocol>
+            <Mandate>The project must be fully reproducible from its lockfiles (`go.sum`, `package-lock.json`) and `Dockerfile`.</Mandate>
+        </Directive>
+
+        <Directive id="D13" title="Error Handling &amp; Recovery Protocol">
+            <Protocol>All functions that can fail (e.g., network requests, database queries, file I/O) must have robust error handling. Do not discard errors.</Protocol>
+            <Recovery>In the event of a crash or timeout during a file modification task, you must ensure no partial or corrupted files are left in the workspace. Revert to the last known good state.</Recovery>
+        </Directive>
+
+        <Directive id="D14" title="Observability &amp; Logging Protocol">
+            <Requirement>All application logs (from the Go services) must be structured (e.g., JSON format using Go's `slog` library) and written to STDOUT. The hosting platform will handle log shipping.</Requirement>
+            <LoggingContent>Logs should contain a timestamp, log level, service name, and a descriptive message. For errors, include the error details and a stack trace where applicable.</LoggingContent>
+        </Directive>
+
+        <Directive id="D15" title="Human Oversight &amp; Review Governance">
+            <Model>This project operates under a strict "Human-in-the-Loop" model. The AI agent is a tool for suggestion and generation; the human operator is the final authority for approval and integration.</Model>
+            <Approval>You, the AI agent, are never permitted to self-approve any change that modifies a file or the project state. Every `git commit` is a result of an explicit human decision.</Approval>
+        </Directive>
+    </AgentDirectives>
+</ProjectContext>
+<!-- DOCUMENT END -->
